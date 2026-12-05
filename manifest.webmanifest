@@ -1,0 +1,12 @@
+{
+  "name": "Seyahat Harcama Takip",
+  "short_name": "Seyahat Kasa",
+  "description": "Seyahat şirket ve özel harcamalarını yerel olarak takip et.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "lang": "tr-TR"
+}

@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    
+    <!-- iPhone Ana Ekrana Ekle (PWA) Ayarları -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Harcamalarım">
+    <meta name="theme-color" content="#0f172a">
+    <link rel="manifest" href="./manifest.webmanifest">
+
+    <!-- iPhone Uygulama İkonu (Inline SVG Data URI) -->
+    <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230f172a'/%3E%3Crect x='36' y='36' width='440' height='440' rx='88' fill='%231e293b'/%3E%3Ctext x='256' y='330' font-family='-apple-system, BlinkMacSystemFont, sans-serif' font-size='260' font-weight='bold' fill='%2310b981' text-anchor='middle'%3E%E2%82%BA%3C/text%3E%3C/svg%3E">
+    
+    <title>Seyahat Harcama Takip</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['-apple-system', 'BlinkMacSystemFont', 'Inter', 'Segoe UI', 'Roboto', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* iPhone Dokunmatik Optimizasyonları ve Çift Tıklama Zoom Engelleme */
+        * {
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        input {
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+        body {
+            background-color: #0f172a;
+            color: #f8fafc;
+            overscroll-behavior-y: none;
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+
+        /* Tuş Basma Efekti */
+        .keypad-btn {
+            transition: transform 0.08s ease, background-color 0.1s ease;
+        }
+        .keypad-btn:active {
+            transform: scale(0.94);
+        }
+
+        /* Özel Scrollbar */
+        ::-webkit-scrollbar {
+            width: 4px;
+            height: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1e293b;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="h-[100dvh] flex flex-col justify-between overflow-hidden bg-slate-950 text-slate-100">
+
+    <!-- Üst Navigasyon / Sekmeler -->
+    <header class="px-4 pt-3 pb-2 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-bold text-lg">
+                ₺
+            </div>
+            <div>
+                <h1 class="text-sm font-bold tracking-tight text-white leading-none">Seyahat Kasa</h1>
+                <span class="text-[10px] text-emerald-400 font-medium flex items-center gap-1 mt-0.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block"></span> Çevrimdışı & Yerel
+                </span>
+            </div>
+        </div>
+
+        <!-- Görünüm Değiştirici -->
+        <div class="flex bg-slate-800 p-1 rounded-xl border border-slate-700/60">
+            <button id="tab-entry" onclick="switchTab('entry')" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-emerald-600 text-white shadow-sm">
+                Harcama Gir
+            </button>
+            <button id="tab-list" onclick="switchTab('list')" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-400 hover:text-white flex items-center gap-1.5">
+                Excel / Liste
+                <span id="badge-count" class="bg-slate-700 text-slate-200 text-[10px] px-1.5 py-0.2 rounded-full">0</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- BİLDİRİM TOAST (Alert yerine) -->
+    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 transform -translate-y-2 w-[90%] max-w-sm">
+        <div id="toast-content" class="bg-slate-800 border border-emerald-500/40 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3">
+            <div id="toast-icon" class="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 font-bold">✓</div>
+            <div class="text-xs">
+                <p id="toast-title" class="font-bold text-sm text-white">Kaydedildi</p>
+                <p id="toast-desc" class="text-slate-300 mt-0.5">500 ₺ - Şirket (Yemek)</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 1. GÖRÜNÜM: HESAP MAKİNESİ HARCAMA GİRİŞİ -->
+    <!-- ========================================== -->
+    <main id="view-entry" class="flex-1 flex flex-col justify-between p-3 sm:p-4 max-w-md mx-auto w-full overflow-hidden">
+        
+        <!-- Tutar Ekranı ve Özel Harcama Kutucuğu -->
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl p-4 flex flex-col justify-between shadow-inner shrink-0">
+            
+            <!-- Üst Bilgi Satırı: Otomatik Kategori Önizlemesi & Özel Kutucuğu -->
+            <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+                <!-- Akıllı Durum Göstergesi -->
+                <div id="smart-status-pill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-500/15 text-blue-400 border border-blue-500/20">
+                    <span id="auto-category-label">🏢 Şirket → Yemek (≤ 1300₺)</span>
+                </div>
+
+                <!-- ÖZEL HARCAMA KUTUCUĞU -->
+                <button type="button" id="box-personal" onclick="toggleMode('personal')" class="flex items-center gap-2 cursor-pointer bg-slate-800 hover:bg-slate-750 active:scale-95 transition-all px-3 py-1.5 rounded-xl border border-slate-700">
+                    <span id="check-personal" class="w-4 h-4 rounded flex items-center justify-center border border-slate-500 bg-slate-900 text-[11px] font-black text-slate-950 transition-colors"></span>
+                    <span class="text-xs font-bold text-slate-200 select-none">Özel Harcama</span>
+                </button>
+            </div>
+
+            <!-- Büyük Rakam Göstergesi -->
+            <div class="py-2.5 sm:py-3.5 flex items-baseline justify-end overflow-hidden">
+                <span id="amount-display" class="text-5xl sm:text-6xl font-extrabold tracking-tight text-white truncate">0</span>
+                <span class="text-2xl sm:text-3xl font-bold text-emerald-400 ml-2">₺</span>
+            </div>
+        </div>
+
+        <!-- Dev Hesap Makinesi Tuş Takımı -->
+        <div class="grid grid-cols-3 gap-2 sm:gap-2.5 flex-1 mt-2.5 max-h-[370px]">
+            <button onclick="appendDigit('1')" class="keypad-btn bg-slate-800/90 hover:bg-slate-800 active:bg-slate-700 rounded-2xl text-3xl font-bold text-white border border-slate-700/50 shadow-sm flex items-center justify-center">1</button>
+            <button onclick="appendDigit('2')" class="keypad-btn bg-slate-800/90 hover:bg-slate-800 active:bg-slate-700 rounded-2xl text-3xl font-bold text-white border border-slate-700/50 shadow-sm flex items-center justify-center">2</button>
+            <button onclick="appendDigit('3')" class="keypad-btn bg-slate-800/90 hover:bg-slate-800 active:bg-slate-700 rounded-2xl text-3xl font-bold text-white border border-slate-700/50 shadow-sm flex items-center justify-center">3</button>
+            
+            <button onclick="appendDigit('4')" class="keypad-btn bg-slate-800/90 hover:bg-slate-800 active:bg-slate-700 rounded-2xl text-3xl font-bold text-white border border-slate-700/50 shadow-sm flex items-center justify-center">4</button>
+            <button onclick="appendDigit('5')" class="keypad-btn bg-slate-800/90 hover:bg-slate-800 active:bg-slate-700 rounded-2xl text-3xl font-bold text-white border border-slate-700/50 shadow-sm flex items-center justify-center">5</button>
+            <button onclick="appendDigit('6')" class="keypad-btn bg-slate-800/90 hover:bg-slate-800 active:bg-slate-700 rounded-2xl text-3xl font-bold text-white border border-slate-700/50 shadow-sm flex items-center justify-center">6</button>
+            
+            <button onclick="appendDigit('7')" class="keypad-btn bg-slate-800/90 hover:bg-slate-800 active:bg-slate-700 rounded-2xl text-3xl font-bold text-white border border-slate-700/50 shadow-sm flex items-center justify-center">7</button>
+            <button onclick="appendDigit('8')" class="keypad-btn bg-slate-800/90 hover:bg-slate-800 active:bg-slate-700 rounded-2xl text-3xl font-bold text-white border border-slate-700/50 shadow-sm flex items-center justify-center">8</button>
+            <button onclick="appendDigit('9')" class="keypad-btn bg-slate-800/90 hover:bg-slate-800 active:bg-slate-700 rounded-2xl text-3xl font-bold text-white border border-slate-700/50 shadow-sm flex items-center justify-center">9</button>
+            
+            <button onclick="appendDigit('00')" class="keypad-btn bg-slate-800/60 hover:bg-slate-800 active:bg-slate-700 rounded-2xl text-2xl font-bold text-slate-300 border border-slate-700/40 flex items-center justify-center">00</button>
+            <button onclick="appendDigit('0')" class="keypad-btn bg-slate-800/90 hover:bg-slate-800 active:bg-slate-700 rounded-2xl text-3xl font-bold text-white border border-slate-700/50 shadow-sm flex items-center justify-center">0</button>
+            <button onclick="backspace()" oncontextmenu="clearAmount(); return false;" class="keypad-btn bg-rose-950/60 hover:bg-rose-900/70 active:bg-rose-800 rounded-2xl text-2xl font-bold text-rose-400 border border-rose-800/40 flex items-center justify-center" aria-label="Sil">
+                ⌫
+            </button>
+        </div>
+
+        <!-- Sağ Alt Özel Kategori Kutucukları: 2 Kişi Yemek & Şirket Harcama -->
+        <div class="grid grid-cols-12 gap-2 mt-2.5 shrink-0">
+            <div class="col-span-2 flex items-center justify-center text-[10px] font-bold uppercase tracking-wider text-slate-500 text-center leading-tight">
+                Hızlı<br>Seçim
+            </div>
+            
+            <!-- 2 KİŞİ YEMEK KUTUCUĞU -->
+            <button type="button" id="box-two-person" onclick="toggleMode('two_person')" class="keypad-btn col-span-5 py-2.5 px-2.5 rounded-2xl bg-slate-900 border border-slate-700/80 flex items-center gap-2 text-left transition-all">
+                <span id="check-two-person" class="w-5 h-5 rounded-md flex items-center justify-center border border-slate-500 bg-slate-950 text-xs font-black text-slate-950 shrink-0 transition-colors"></span>
+                <div class="overflow-hidden">
+                    <span class="block text-xs font-extrabold text-slate-100 truncate">🍽️ 2 Kişi Yemek</span>
+                    <span class="block text-[9px] text-slate-400 truncate">Limit aşsa da yemek</span>
+                </div>
+            </button>
+
+            <!-- ŞİRKET HARCAMA (ÖZEL AÇIKLAMALI) KUTUCUĞU -->
+            <button type="button" id="box-company-custom" onclick="toggleMode('company_custom')" class="keypad-btn col-span-5 py-2.5 px-2.5 rounded-2xl bg-slate-900 border border-slate-700/80 flex items-center gap-2 text-left transition-all">
+                <span id="check-company-custom" class="w-5 h-5 rounded-md flex items-center justify-center border border-slate-500 bg-slate-950 text-xs font-black text-slate-950 shrink-0 transition-colors"></span>
+                <div class="overflow-hidden">
+                    <span class="block text-xs font-extrabold text-slate-100 truncate">🏢 Şirket Harcama</span>
+                    <span class="block text-[9px] text-slate-400 truncate">Cam suyu, yıkama vb.</span>
+                </div>
+            </button>
+        </div>
+
+        <!-- Alt Aksiyon Butonları: Temizle & Kaydet -->
+        <div class="grid grid-cols-4 gap-2.5 mt-2.5 shrink-0">
+            <button onclick="clearAmount()" class="keypad-btn col-span-1 py-3.5 rounded-2xl bg-slate-800 text-slate-300 font-bold text-sm border border-slate-700">
+                C
+            </button>
+            <button id="save-btn" onclick="handleSaveClick()" class="keypad-btn col-span-3 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-extrabold text-lg tracking-wide shadow-lg shadow-emerald-950/50 flex items-center justify-center gap-2">
+                <span>KAYDET</span>
+                <span class="text-xl">→</span>
+            </button>
+        </div>
+    </main>
+
+    <!-- ========================================== -->
+    <!-- 2. GÖRÜNÜM: EXCEL TABLOSU VE RAPORLAR      -->
+    <!-- ========================================== -->
+    <!-- 2. GÖRÜNÜM: KAYITLAR VE RAPORLAR             -->
+    <!-- ========================================== -->
+    <main id="view-list" class="hidden flex-1 flex-col p-3 sm:p-4 max-w-2xl mx-auto w-full overflow-auto">
+        <div class="grid grid-cols-3 gap-2 mb-3 shrink-0">
+            <div class="bg-slate-900 border border-blue-500/20 rounded-2xl p-3">
+                <span class="block text-[10px] text-slate-400">Şirket</span>
+                <strong id="sum-company" class="block text-sm text-blue-400 mt-1">0 ₺</strong>
+            </div>
+            <div class="bg-slate-900 border border-amber-500/20 rounded-2xl p-3">
+                <span class="block text-[10px] text-slate-400">Özel</span>
+                <strong id="sum-personal" class="block text-sm text-amber-400 mt-1">0 ₺</strong>
+            </div>
+            <div class="bg-slate-900 border border-emerald-500/20 rounded-2xl p-3">
+                <span class="block text-[10px] text-slate-400">Toplam</span>
+                <strong id="sum-total" class="block text-sm text-emerald-400 mt-1">0 ₺</strong>
+            </div>
+        </div>
+
+        <div class="flex gap-2 mb-3 shrink-0">
+            <button type="button" onclick="exportToExcelCSV()" class="flex-1 py-3 rounded-2xl bg-emerald-600 text-white font-bold text-sm">CSV / Excel İndir</button>
+            <button type="button" onclick="openClearModal()" class="py-3 px-4 rounded-2xl bg-rose-950/60 border border-rose-800/40 text-rose-300 font-bold text-sm">Tümünü Sil</button>
+        </div>
+
+        <div id="empty-state" class="hidden text-center text-slate-400 text-sm py-12">Henüz harcama kaydı yok.</div>
+        <div class="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900">
+            <table class="w-full text-left text-xs min-w-[600px]">
+                <thead class="bg-slate-800 text-slate-400">
+                    <tr>
+                        <th class="py-3 px-3">Tarih</th>
+                        <th class="py-3 px-2">Tutar</th>
+                        <th class="py-3 px-2">Tür</th>
+                        <th class="py-3 px-2">Kategori / Açıklama</th>
+                        <th class="py-3 px-2"></th>
+                    </tr>
+                </thead>
+                <tbody id="expense-table-body" class="divide-y divide-slate-800"></tbody>
+            </table>
+        </div>
+    </main>
+
+    <!-- ========================================== -->
+    <!-- MODAL 1: AÇIKLAMA / "NE HARCAMASI?" SORUSU -->
+    <!-- ========================================== -->
+    <div id="reason-modal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
+        <div class="bg-slate-900 border border-slate-700 w-full max-w-md rounded-3xl p-5 shadow-2xl transform transition-all">
+            <div class="flex items-center justify-between mb-3">
+                <div>
+                    <span id="modal-type-badge" class="text-[11px] font-bold uppercase tracking-wider text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">👤 Özel Harcama</span>
+                    <h3 id="modal-title" class="text-lg font-extrabold text-white mt-1">Ne harcaması?</h3>
+                </div>
+                <div class="text-right">
+                    <span class="text-xs text-slate-400 block">Tutar</span>
+                    <span id="modal-amount-preview" class="text-xl font-extrabold text-amber-400">0 ₺</span>
+                </div>
+            </div>
+
+            <!-- Hızlı Tek Dokunuş Seçenekleri (Moda göre dinamik dolacak) -->
+            <div id="modal-presets" class="flex flex-wrap gap-2 my-3">
+                <!-- Dinamik butonlar -->
+            </div>
+
+            <!-- Serbest Metin Girişi -->
+            <div class="mt-3">
+                <input type="text" id="reason-input" onkeydown="if(event.key==='Enter') confirmReasonExpense()" placeholder="Buraya yazın..." class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-2xl px-4 py-3.5 text-sm text-white placeholder-slate-500 outline-none">
+            </div>
+
+            <!-- Modal Butonları -->
+            <div class="grid grid-cols-3 gap-2.5 mt-4">
+                <button type="button" onclick="closeReasonModal()" class="keypad-btn col-span-1 py-3.5 rounded-2xl bg-slate-800 text-slate-300 font-bold text-sm">
+                    İptal
+                </button>
+                <button type="button" id="modal-confirm-btn" onclick="confirmReasonExpense()" class="keypad-btn col-span-2 py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm shadow-lg">
+                    Onayla ve Kaydet
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL 2: TÜM KAYITLARI SİLME ONAYI         -->
+    <!-- ========================================== -->
+    <div id="clear-modal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 w-full max-w-sm rounded-3xl p-5 shadow-2xl text-center">
+            <div class="w-12 h-12 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center mx-auto mb-3 text-xl font-bold">!</div>
+            <h3 class="text-lg font-extrabold text-white">Tüm Kayıtlar Silinsin mi?</h3>
+            <p class="text-xs text-slate-400 mt-1">Bu işlem geri alınamaz. Silmeden önce Excel (CSV) olarak indirmeniz önerilir.</p>
+            <div class="grid grid-cols-2 gap-2.5 mt-5">
+                <button onclick="closeClearModal()" class="keypad-btn py-3 rounded-2xl bg-slate-800 text-slate-200 font-bold text-sm">Vazgeç</button>
+                <button onclick="clearAllExpenses()" class="keypad-btn py-3 rounded-2xl bg-rose-600 text-white font-bold text-sm">Evet, Sil</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // UYGULAMA DURUMU (STATE) VE YEREL DEPOLAMA
+        // ==========================================
+        const STORAGE_KEY = 'seyahat_harcamalar_v1';
+        let currentInput = '';
+        let expenses = [];
+        // Seçili mod: null (Varsayılan Otomatik), 'personal' (Özel), 'two_person' (2 Kişi Yemek), 'company_custom' (Şirket Harcama Yazılı)
+        let selectedMode = null;
+
+        // Sayfa yüklendiğinde kayıtları getir ve ilk görünümü hazırla.
+        function loadExpensesFromStorage() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                const parsed = saved ? JSON.parse(saved) : [];
+                expenses = Array.isArray(parsed) ? parsed.filter(item =>
+                    item && Number.isFinite(Number(item.amount)) && item.date && item.type
+                ) : [];
+            } catch (error) {
+                expenses = [];
+            }
+            document.getElementById('badge-count').textContent = expenses.length;
+        }
+
+        function saveExpensesToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(expenses));
+            } catch (error) {
+                showToast('Kayıt Hatası', 'Tarayıcı yerel depolamaya izin vermedi.', true);
+            }
+            document.getElementById('badge-count').textContent = expenses.length;
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadExpensesFromStorage();
+            updateDisplay();
+            setupOfflinePWA();
+        });
+
+        function getNumericAmount() {
+            return currentInput === '' ? 0 : parseInt(currentInput, 10);
+        }
+
+        // Kutucuklar Arası Geçiş (Birini seçince diğerleri kalkar, aynı kutuya tekrar basınca iptal olur)
+        function toggleMode(mode) {
+            if (selectedMode === mode) {
+                selectedMode = null;
+            } else {
+                selectedMode = mode;
+            }
+            updateDisplay();
+        }
+
+        // Ekranı, Kutucuk Görünümlerini ve Akıllı Kategori Önizlemesini Güncelle
+        function updateDisplay() {
+            const amount = getNumericAmount();
+            const displayEl = document.getElementById('amount-display');
+            displayEl.textContent = amount.toLocaleString('tr-TR');
+
+            const pill = document.getElementById('smart-status-pill');
+            const label = document.getElementById('auto-category-label');
+            const saveBtn = document.getElementById('save-btn');
+
+            // Kutucuk Elementleri
+            const boxPersonal = document.getElementById('box-personal');
+            const checkPersonal = document.getElementById('check-personal');
+            
+            const boxTwoPerson = document.getElementById('box-two-person');
+            const checkTwoPerson = document.getElementById('check-two-person');
+            
+            const boxCompanyCustom = document.getElementById('box-company-custom');
+            const checkCompanyCustom = document.getElementById('check-company-custom');
+
+            // Önce tüm kutucukları pasif görünüme sıfırla
+            boxPersonal.className = 'flex items-center gap-2 cursor-pointer bg-slate-800 hover:bg-slate-750 active:scale-95 transition-all px-3 py-1.5 rounded-xl border border-slate-700';
+            checkPersonal.className = 'w-4 h-4 rounded flex items-center justify-center border border-slate-500 bg-slate-900 text-[11px] font-black text-slate-950 transition-colors';
+            checkPersonal.textContent = '';
+
+            boxTwoPerson.className = 'keypad-btn col-span-5 py-2.5 px-2.5 rounded-2xl bg-slate-900 border border-slate-700/80 flex items-center gap-2 text-left transition-all';
+            checkTwoPerson.className = 'w-5 h-5 rounded-md flex items-center justify-center border border-slate-500 bg-slate-950 text-xs font-black text-slate-950 shrink-0 transition-colors';
+            checkTwoPerson.textContent = '';
+
+            boxCompanyCustom.className = 'keypad-btn col-span-5 py-2.5 px-2.5 rounded-2xl bg-slate-900 border border-slate-700/80 flex items-center gap-2 text-left transition-all';
+            checkCompanyCustom.className = 'w-5 h-5 rounded-md flex items-center justify-center border border-slate-500 bg-slate-950 text-xs font-black text-slate-950 shrink-0 transition-colors';
+            checkCompanyCustom.textContent = '';
+
+            // Seçili moda göre görünümü güncelle
+            if (selectedMode === 'personal') {
+                boxPersonal.className = 'flex items-center gap-2 cursor-pointer bg-amber-500/20 active:scale-95 transition-all px-3 py-1.5 rounded-xl border border-amber-500';
+                checkPersonal.className = 'w-4 h-4 rounded flex items-center justify-center border border-amber-500 bg-amber-500 text-[11px] font-black text-slate-950 transition-colors';
+                checkPersonal.textContent = '✓';
+
+                pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30';
+                label.textContent = '👤 Özel → Açıklama Sorulacak';
+                saveBtn.className = 'keypad-btn col-span-3 py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-slate-950 font-extrabold text-lg tracking-wide shadow-lg flex items-center justify-center gap-2';
+            
+            } else if (selectedMode === 'two_person') {
+                boxTwoPerson.className = 'keypad-btn col-span-5 py-2.5 px-2.5 rounded-2xl bg-indigo-500/20 border border-indigo-400 flex items-center gap-2 text-left transition-all shadow-md shadow-indigo-950/40';
+                checkTwoPerson.className = 'w-5 h-5 rounded-md flex items-center justify-center border border-indigo-400 bg-indigo-400 text-xs font-black text-slate-950 shrink-0 transition-colors';
+                checkTwoPerson.textContent = '✓';
+
+                pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30';
+                label.textContent = '🏢 Şirket → 2 Kişi Yemek';
+                saveBtn.className = 'keypad-btn col-span-3 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-extrabold text-lg tracking-wide shadow-lg shadow-indigo-950/50 flex items-center justify-center gap-2';
+
+            } else if (selectedMode === 'company_custom') {
+                boxCompanyCustom.className = 'keypad-btn col-span-5 py-2.5 px-2.5 rounded-2xl bg-cyan-500/20 border border-cyan-400 flex items-center gap-2 text-left transition-all shadow-md shadow-cyan-950/40';
+                checkCompanyCustom.className = 'w-5 h-5 rounded-md flex items-center justify-center border border-cyan-400 bg-cyan-400 text-xs font-black text-slate-950 shrink-0 transition-colors';
+                checkCompanyCustom.textContent = '✓';
+
+                pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30';
+                label.textContent = '🏢 Şirket → Açıklama Yazılacak';
+                saveBtn.className = 'keypad-btn col-span-3 py-3.5 rounded-2xl bg-cyan-600 hover:bg-cyan-500 active:bg-cyan-700 text-white font-extrabold text-lg tracking-wide shadow-lg shadow-cyan-950/50 flex items-center justify-center gap-2';
+
+            } else {
+                // Hiçbir kutucuk işaretli değilse: Varsayılan Akıllı Kural (<= 1300 Yemek, > 1300 Otel)
+                pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-500/15 text-blue-400 border border-blue-500/20';
+                saveBtn.className = 'keypad-btn col-span-3 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-extrabold text-lg tracking-wide shadow-lg shadow-emerald-950/50 flex items-center justify-center gap-2';
+                
+                if (amount > 1300) {
+                    label.textContent = '🏢 Şirket → Otel (> 1300₺)';
+                } else {
+                    label.textContent = '🏢 Şirket → Yemek (≤ 1300₺)';
+                }
+            }
+        }
+
+        // ==========================================
+        // KAYDETME VE AKILLI KATEGORİZASYON MANTIĞI
+        // ==========================================
+        function handleSaveClick() {
+            const amount = getNumericAmount();
+            if (amount <= 0) {
+                showToast('Tutar Girilmedi', 'Lütfen önce geçerli bir tutar yazın.', true);
+                return;
+            }
+
+            if (selectedMode === 'personal') {
+                // Durum C: Özel Harcama -> Yazı yazma ekranı aç
+                openReasonModal('personal', amount);
+            } else if (selectedMode === 'company_custom') {
+                // Durum B: Şirket Harcama -> Yazı yazma ekranı aç
+                openReasonModal('company_custom', amount);
+            } else if (selectedMode === 'two_person') {
+                // Durum A: 2 Kişi Yemek -> Tutar 1300 üstü olsa bile doğrudan "2 Kişi Yemek" kaydet
+                commitExpense(amount, 'Şirket', '2 Kişi Yemek');
+                selectedMode = null;
+                updateDisplay();
+            } else {
+                // Durum D: Hiçbir kutu seçili değilse -> <= 1300 TL Yemek, > 1300 TL Otel
+                const autoCategory = amount <= 1300 ? 'Yemek' : 'Otel';
+                commitExpense(amount, 'Şirket', autoCategory);
+            }
+        }
+
+        // Açıklama Yazma Modalını Moda Göre Hazırla ve Aç
+        function openReasonModal(mode, amount) {
+            const badge = document.getElementById('modal-type-badge');
+            const title = document.getElementById('modal-title');
+            const amountPreview = document.getElementById('modal-amount-preview');
+            const presetsContainer = document.getElementById('modal-presets');
+            const input = document.getElementById('reason-input');
+            const confirmBtn = document.getElementById('modal-confirm-btn');
+
+            amountPreview.textContent = amount.toLocaleString('tr-TR') + ' ₺';
+            input.value = '';
+
+            if (mode === 'company_custom') {
+                badge.textContent = '🏢 Şirket Harcaması';
+                badge.className = 'text-[11px] font-bold uppercase tracking-wider text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded-md border border-cyan-500/20';
+                title.textContent = 'Şirket harcaması ne için?';
+                amountPreview.className = 'text-xl font-extrabold text-cyan-400';
+                input.placeholder = 'Örn: Cam suyu, oto yıkama, yakıt, otopark...';
+                confirmBtn.className = 'keypad-btn col-span-2 py-3.5 rounded-2xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-sm shadow-lg';
+
+                presetsContainer.innerHTML = `
+                    <button type="button" onclick="selectPreset('Cam Suyu')" class="keypad-btn px-3 py-2 rounded-xl bg-slate-800 hover:bg-cyan-500/20 border border-slate-700 text-xs font-semibold text-slate-200">💧 Cam Suyu</button>
+                    <button type="button" onclick="selectPreset('Oto Yıkama')" class="keypad-btn px-3 py-2 rounded-xl bg-slate-800 hover:bg-cyan-500/20 border border-slate-700 text-xs font-semibold text-slate-200">🧼 Oto Yıkama</button>
+                    <button type="button" onclick="selectPreset('Yakıt / Benzin')" class="keypad-btn px-3 py-2 rounded-xl bg-slate-800 hover:bg-cyan-500/20 border border-slate-700 text-xs font-semibold text-slate-200">⛽ Yakıt</button>
+                    <button type="button" onclick="selectPreset('Otopark / HGS')" class="keypad-btn px-3 py-2 rounded-xl bg-slate-800 hover:bg-cyan-500/20 border border-slate-700 text-xs font-semibold text-slate-200">🅿️ Otopark</button>
+                    <button type="button" onclick="selectPreset('Taksi / Ulaşım')" class="keypad-btn px-3 py-2 rounded-xl bg-slate-800 hover:bg-cyan-500/20 border border-slate-700 text-xs font-semibold text-slate-200">🚕 Taksi</button>
+                `;
+            } else {
+                badge.textContent = '👤 Özel Harcama';
+                badge.className = 'text-[11px] font-bold uppercase tracking-wider text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20';
+                title.textContent = 'Ne harcaması?';
+                amountPreview.className = 'text-xl font-extrabold text-amber-400';
+                input.placeholder = 'Veya buraya yazın (örn: Sinema, Eczane...)';
+                confirmBtn.className = 'keypad-btn col-span-2 py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm shadow-lg';
+
+                presetsContainer.innerHTML = `
+                    <button type="button" onclick="selectPreset('Kahve / İçecek')" class="keypad-btn px-3 py-2 rounded-xl bg-slate-800 hover:bg-amber-500/20 border border-slate-700 text-xs font-semibold text-slate-200">☕ Kahve</button>
+                    <button type="button" onclick="selectPreset('Market / Atıştırmalık')" class="keypad-btn px-3 py-2 rounded-xl bg-slate-800 hover:bg-amber-500/20 border border-slate-700 text-xs font-semibold text-slate-200">🛒 Market</button>
+                    <button type="button" onclick="selectPreset('Taksi / Ulaşım')" class="keypad-btn px-3 py-2 rounded-xl bg-slate-800 hover:bg-amber-500/20 border border-slate-700 text-xs font-semibold text-slate-200">🚕 Ulaşım</button>
+                    <button type="button" onclick="selectPreset('Kişisel Alışveriş')" class="keypad-btn px-3 py-2 rounded-xl bg-slate-800 hover:bg-amber-500/20 border border-slate-700 text-xs font-semibold text-slate-200">🛍️ Alışveriş</button>
+                    <button type="button" onclick="selectPreset('Hediye / Hediyelik')" class="keypad-btn px-3 py-2 rounded-xl bg-slate-800 hover:bg-amber-500/20 border border-slate-700 text-xs font-semibold text-slate-200">🎁 Hediyelik</button>
+                `;
+            }
+
+            document.getElementById('reason-modal').classList.remove('hidden');
+            setTimeout(() => {
+                input.focus();
+            }, 150);
+        }
+
+        function selectPreset(text) {
+            document.getElementById('reason-input').value = text;
+            confirmReasonExpense();
+        }
+
+        function closeReasonModal() {
+            document.getElementById('reason-modal').classList.add('hidden');
+        }
+
+        function confirmReasonExpense() {
+            const amount = getNumericAmount();
+            const reasonInput = document.getElementById('reason-input').value.trim();
+            
+            const isCompanyCustom = selectedMode === 'company_custom';
+            const type = isCompanyCustom ? 'Şirket' : 'Özel';
+            const fallbackCategory = isCompanyCustom ? 'Diğer Şirket' : 'Diğer Özel';
+            const category = reasonInput !== '' ? reasonInput : fallbackCategory;
+            
+            closeReasonModal();
+            commitExpense(amount, type, category);
+            
+            // Kayıt sonrası kutucuk seçimini sıfırla
+            selectedMode = null;
+            updateDisplay();
+        }
+
+        // Tarihi DD.MM.YYYY HH:mm Formatında Al
+        function getFormattedNow() {
+            const now = new Date();
+            const dd = String(now.getDate()).padStart(2, '0');
+            const mm = String(now.getMonth() + 1).padStart(2, '0');
+            const yyyy = now.getFullYear();
+            const hh = String(now.getHours()).padStart(2, '0');
+            const min = String(now.getMinutes()).padStart(2, '0');
+            return `${dd}.${mm}.${yyyy} ${hh}:${min}`;
+        }
+
+        function commitExpense(amount, type, category) {
+            const record = {
+                id: Date.now(),
+                date: getFormattedNow(),
+                amount: amount,
+                type: type,
+                category: category
+            };
+
+            expenses.unshift(record); // En yeni en üstte
+            saveExpensesToStorage();
+            
+            // Ekranı sıfırla
+            currentInput = '';
+            updateDisplay();
+
+            // Bildirim göster
+            const iconText = type === 'Şirket' ? '🏢' : '👤';
+            showToast('Harcama Kaydedildi', `${iconText} ${amount.toLocaleString('tr-TR')} ₺ • ${type} (${category})`);
+        }
+
+        // ==========================================
+        // SEKMELER VE EXCEL TABLO GÖRÜNÜMÜ
+        // ==========================================
+        function switchTab(tab) {
+            const viewEntry = document.getElementById('view-entry');
+            const viewList = document.getElementById('view-list');
+            const btnEntry = document.getElementById('tab-entry');
+            const btnList = document.getElementById('tab-list');
+
+            if (tab === 'entry') {
+                viewEntry.classList.remove('hidden');
+                viewList.classList.add('hidden');
+                btnEntry.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-emerald-600 text-white shadow-sm';
+                btnList.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-400 hover:text-white flex items-center gap-1.5';
+            } else {
+                viewEntry.classList.add('hidden');
+                viewList.classList.remove('hidden');
+                btnList.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-emerald-600 text-white shadow-sm flex items-center gap-1.5';
+                btnEntry.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-400 hover:text-white';
+                renderTable();
+            }
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('expense-table-body');
+            const emptyState = document.getElementById('empty-state');
+            tbody.innerHTML = '';
+
+            let sumCompany = 0;
+            let sumPersonal = 0;
+
+            if (expenses.length === 0) {
+                emptyState.classList.remove('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+            }
+
+            expenses.forEach(item => {
+                if (item.type === 'Şirket') {
+                    sumCompany += item.amount;
+                } else {
+                    sumPersonal += item.amount;
+                }
+
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-800/40 transition-colors';
+                
+                const typeBadge = item.type === 'Şirket'
+                    ? `<span class="inline-block px-2 py-0.5 rounded text-[11px] font-bold bg-blue-500/15 text-blue-400 border border-blue-500/20">Şirket</span>`
+                    : `<span class="inline-block px-2 py-0.5 rounded text-[11px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/20">Özel</span>`;
+
+                tr.innerHTML = `
+                    <td class="py-3 px-3 text-slate-300 whitespace-nowrap font-mono text-[11px]">${item.date}</td>
+                    <td class="py-3 px-2 font-extrabold text-white whitespace-nowrap">${item.amount.toLocaleString('tr-TR')} ₺</td>
+                    <td class="py-3 px-2 whitespace-nowrap">${typeBadge}</td>
+                    <td class="py-3 px-2 text-slate-200 font-medium">${escapeHtml(item.category)}</td>
+                    <td class="py-3 px-2 text-right">
+                        <button onclick="deleteExpense(${item.id})" class="p-1.5 text-slate-500 hover:text-rose-400 rounded-lg active:bg-slate-800" title="Sil">
+                            ✕
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            document.getElementById('sum-company').textContent = sumCompany.toLocaleString('tr-TR') + ' ₺';
+            document.getElementById('sum-personal').textContent = sumPersonal.toLocaleString('tr-TR') + ' ₺';
+            document.getElementById('sum-total').textContent = (sumCompany + sumPersonal).toLocaleString('tr-TR') + ' ₺';
+        }
+
+        function deleteExpense(id) {
+            expenses = expenses.filter(e => e.id !== id);
+            saveExpensesToStorage();
+            renderTable();
+            showToast('Silindi', 'Kayıt listeden kaldırıldı.');
+        }
+
+        function openClearModal() {
+            if (expenses.length === 0) return;
+            document.getElementById('clear-modal').classList.remove('hidden');
+        }
+
+        function closeClearModal() {
+            document.getElementById('clear-modal').classList.add('hidden');
+        }
+
+        function clearAllExpenses() {
+            expenses = [];
+            saveExpensesToStorage();
+            closeClearModal();
+            renderTable();
+            showToast('Temizlendi', 'Tüm harcama kayıtları silindi.');
+        }
+
+        // ==========================================
+        // EXCEL (UTF-8 BOM CSV) DIŞA AKTARMA
+        // ==========================================
+        function exportToExcelCSV() {
+            if (expenses.length === 0) {
+                showToast('Liste Boş', 'İndirilecek harcama kaydı bulunmuyor.', true);
+                return;
+            }
+
+            // Excel'in Türkçe karakterleri ve sütunları otomatik tanıması için noktalı virgül (;) ve UTF-8 BOM kullanıyoruz
+            let csvContent = '\uFEFF';
+            csvContent += 'Tarih ve Saat;Tutar (TL);Harcama Türü;Kategori / Açıklama\n';
+
+            expenses.forEach(item => {
+                const safeCategory = `"${String(item.category).replace(/"/g, '""')}"`;
+                csvContent += `${item.date};${item.amount};${item.type};${safeCategory}\n`;
+            });
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            
+            const today = new Date().toISOString().slice(0, 10);
+            link.setAttribute('href', url);
+            link.setAttribute('download', `Seyahat_Harcamalari_${today}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            showToast('Excel İndirildi', 'Dosyalar uygulamasından açabilirsiniz.');
+        }
+
+        // ==========================================
+        // YARDIMCI FONKSİYONLAR & ÇEVRİMDIŞI PWA
+        // ==========================================
+        let toastTimeout;
+        function showToast(title, desc, isWarning = false) {
+            const toast = document.getElementById('toast');
+            const content = document.getElementById('toast-content');
+            const icon = document.getElementById('toast-icon');
+            
+            document.getElementById('toast-title').textContent = title;
+            document.getElementById('toast-desc').textContent = desc;
+
+            if (isWarning) {
+                content.className = 'bg-slate-800 border border-rose-500/50 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3';
+                icon.className = 'w-8 h-8 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0 font-bold';
+                icon.textContent = '!';
+            } else {
+                content.className = 'bg-slate-800 border border-emerald-500/40 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3';
+                icon.className = 'w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 font-bold';
+                icon.textContent = '✓';
+            }
+
+            toast.classList.remove('opacity-0', '-translate-y-2');
+            toast.classList.add('opacity-100', 'translate-y-0');
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', '-translate-y-2');
+            }, 2400);
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Harici service-worker dosyasını kaydet.
+        // Service worker yalnızca HTTPS veya localhost üzerinde çalışır.
+        function setupOfflinePWA() {
+            if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
+                navigator.serviceWorker.register('./sw.js').catch(() => {});
+            }
+        }
+    </script>
+</body>
+</html>
