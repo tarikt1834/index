@@ -339,7 +339,27 @@
         function getNumericAmount() {
             return currentInput === '' ? 0 : parseInt(currentInput, 10);
         }
+function appendDigit(digit) {
+    if (currentInput.length >= 12) return;
 
+    if (currentInput === '0') {
+        currentInput = '';
+    }
+
+    currentInput += digit;
+    currentInput = currentInput.replace(/^0+(?=\d)/, '');
+    updateDisplay();
+}
+
+function backspace() {
+    currentInput = currentInput.slice(0, -1);
+    updateDisplay();
+}
+
+function clearAmount() {
+    currentInput = '';
+    updateDisplay();
+}
         // Kutucuklar Arası Geçiş (Birini seçince diğerleri kalkar, aynı kutuya tekrar basınca iptal olur)
         function toggleMode(mode) {
             if (selectedMode === mode) {
